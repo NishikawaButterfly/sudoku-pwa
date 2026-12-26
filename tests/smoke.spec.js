@@ -12,6 +12,27 @@ async function savedGame(page) {
   return page.evaluate((key) => JSON.parse(localStorage.getItem(key)), STORAGE_KEY);
 }
 
+async function openMenuWithSavedGame(page, level, elapsed) {
+  await page.goto('/');
+  await page.evaluate(async ([key, savedLevel, seconds]) => {
+    const { PUZZLES } = await import('/src/puzzles.js');
+    const item = PUZZLES[savedLevel][0];
+    const puzzle = [...item.p].map(Number);
+    localStorage.setItem(key, JSON.stringify({
+      version: 3,
+      level: savedLevel,
+      puzzle,
+      solution: [...item.s].map(Number),
+      values: puzzle,
+      notes: Array.from({ length: 81 }, () => []),
+      elapsed: seconds,
+      mistakes: 0,
+      hints: 0,
+    }));
+  }, [STORAGE_KEY, level, elapsed]);
+  await page.reload();
+}
+
 test('starts a playable game and saves the entered value', async ({ page }) => {
   await page.goto('/');
   await expect(page).toHaveTitle(/Sudoku Instant/);
@@ -63,6 +84,41 @@ test('restores a saved game from the menu', async ({ page }) => {
   await page.getByRole('button', { name: 'Continue game' }).click();
 
   await expect(page.locator(`[data-index="${index}"]`)).toHaveText(String(answer));
+});
+
+test('asks before a new game replaces the saved one', async ({ page }) => {
+  await openMenuWithSavedGame(page, 'master', 2412);
+  const saved = await savedGame(page);
+  const dialog = page.getByRole('dialog');
+
+  await page.locator('[data-level="easy"]').click();
+  await expect(dialog).toContainText('Master');
+  await expect(dialog).toContainText('40:12');
+  await expect(dialog.getByRole('button', { name: 'Keep the Master game' })).toBeFocused();
+  await dialog.getByRole('button', { name: 'Keep the Master game' }).click();
+  await expect(page.locator('#menuScreen')).toHaveClass(/active/);
+  expect(await savedGame(page)).toEqual(saved);
+
+  await page.locator('[data-level="easy"]').click();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#menuScreen')).toHaveClass(/active/);
+  expect(await savedGame(page)).toEqual(saved);
+
+  await page.locator('[data-level="easy"]').click();
+  await dialog.getByRole('button', { name: 'Delete it and play Easy' }).click();
+  await expect(page.locator('#levelBadge')).toHaveText('Easy');
+  expect((await savedGame(page)).level).toBe('easy');
+});
+
+test('starts a level at once when no game would be lost', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate((key) => localStorage.setItem(key, 'not a game'), STORAGE_KEY);
+  await page.reload();
+
+  await page.locator('[data-level="hard"]').click();
+
+  await expect(page.locator('#levelBadge')).toHaveText('Hard');
+  expect((await savedGame(page)).level).toBe('hard');
 });
 
 test('removes malformed saved data instead of rendering a broken board', async ({ page }) => {
@@ -157,6 +213,11 @@ test('keeps a completed game terminal and its result dialog non-dismissible', as
   await expect(page.getByRole('heading', { name: 'Completed!' })).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('beforeunload')));
   expect(await page.evaluate((key) => localStorage.getItem(key), STORAGE_KEY)).toBeNull();
+
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await page.locator('[data-level="easy"]').click();
+  await expect(page.locator('.cell')).toHaveCount(81);
+  await expect(page.locator('#timer')).toHaveText('00:00');
 });
 
 test('supports roving keyboard navigation across the grid', async ({ page }) => {
