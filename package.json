@@ -13,7 +13,7 @@
     "test:ui": "node tests/run-e2e.js --ui"
   },
   "devDependencies": {
-    "@playwright/test": "^1.54.1"
+    "@playwright/test": "^1.66.1"
   },
   "engines": {
     "node": ">=20"
