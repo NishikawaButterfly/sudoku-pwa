@@ -149,6 +149,37 @@ function normalizeSavedGame(saved) {
   };
 }
 
+function storedGame() {
+  try {
+    return normalizeSavedGame(JSON.parse(readSavedGame()));
+  } catch {
+    return null;
+  }
+}
+
+function chooseLevel(level) {
+  const saved = storedGame();
+  if (!saved) {
+    newGame(level);
+    return;
+  }
+
+  // The first button gets the focus, so it is the one that loses nothing.
+  openModal(`
+    <h2 id="modalTitle">Start a new game?</h2>
+    <p>You have an unfinished ${LEVELS[saved.level]} game at ${formatTime(saved.elapsed)}. Only one game can be saved.</p>
+    <div class="modal-actions">
+      <button class="primary" id="keepGameButton" type="button">Keep the ${LEVELS[saved.level]} game</button>
+      <button class="danger" id="replaceGameButton" type="button">Delete it and play ${LEVELS[level]}</button>
+    </div>
+  `);
+  byId('keepGameButton').addEventListener('click', closeModal);
+  byId('replaceGameButton').addEventListener('click', () => {
+    closeModal();
+    newGame(level);
+  });
+}
+
 function newGame(level) {
   const available = PUZZLES[level];
   if (!available?.length) return;
@@ -215,26 +246,25 @@ function saveGame() {
 }
 
 function loadGame() {
-  try {
-    const raw = readSavedGame();
-    const saved = raw ? normalizeSavedGame(JSON.parse(raw)) : null;
-    if (!saved) throw new Error('Invalid saved game');
-    game = saved;
-    selected = game.puzzle.findIndex((value, index) => !value && !game.values[index]);
-    if (selected < 0) selected = game.puzzle.findIndex((value) => value === 0);
-    notesMode = false;
-    paused = false;
-    completed = false;
-    history = [];
-    showGame();
-    render();
-    startTimer();
-    gameScreen.focus({ preventScroll: true });
-  } catch {
+  const saved = storedGame();
+  if (!saved) {
     removeSavedGame();
     updateContinueButton();
     showToast('The saved game was invalid and has been removed');
+    return;
   }
+
+  game = saved;
+  selected = game.puzzle.findIndex((value, index) => !value && !game.values[index]);
+  if (selected < 0) selected = game.puzzle.findIndex((value) => value === 0);
+  notesMode = false;
+  paused = false;
+  completed = false;
+  history = [];
+  showGame();
+  render();
+  startTimer();
+  gameScreen.focus({ preventScroll: true });
 }
 
 function startTimer() {
@@ -655,7 +685,7 @@ function moveSelection(key) {
 }
 
 document.querySelectorAll('[data-level]').forEach((button) => {
-  button.addEventListener('click', () => newGame(button.dataset.level));
+  button.addEventListener('click', () => chooseLevel(button.dataset.level));
 });
 byId('continueButton').addEventListener('click', loadGame);
 byId('shareGameButton').addEventListener('click', shareGame);
