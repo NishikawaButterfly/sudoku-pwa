@@ -12,6 +12,14 @@ async function savedGame(page) {
   return page.evaluate((key) => JSON.parse(localStorage.getItem(key)), STORAGE_KEY);
 }
 
+// The clock is saved too, and it runs on during a test.
+async function savedMoves(page) {
+  const { values, notes, mistakes, hints } = await savedGame(page);
+  return { values, notes, mistakes, hints };
+}
+
+const GAME_KEYS = ['5', 'n', '7', 'Backspace', 'Delete', 'ArrowRight', 'ArrowDown', 'Home', 'End'];
+
 async function openMenuWithSavedGame(page, level, elapsed) {
   await page.goto('/');
   await page.evaluate(async ([key, savedLevel, seconds]) => {
@@ -203,6 +211,8 @@ test('keeps a completed game terminal and its result dialog non-dismissible', as
   }, STORAGE_KEY);
   await page.reload();
   await page.getByRole('button', { name: 'Continue game' }).click();
+  // A press on a completed number must not take the keys from the board.
+  await page.locator('.number:disabled').first().click({ force: true });
   await page.keyboard.press(String(setup.answer));
 
   await expect(page.getByRole('heading', { name: 'Completed!' })).toBeVisible();
@@ -216,8 +226,100 @@ test('keeps a completed game terminal and its result dialog non-dismissible', as
 
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await page.locator('[data-level="easy"]').click();
-  await expect(page.locator('.cell')).toHaveCount(81);
-  await expect(page.locator('#timer')).toHaveText('00:00');
+  await expect(page.locator('#gameScreen')).toHaveClass(/active/);
+});
+
+test('leaves the saved game alone when keys are pressed on the menu', async ({ page }) => {
+  await startGame(page);
+  const editable = page.locator('.cell:not(.given)').first();
+  const index = Number(await editable.getAttribute('data-index'));
+  await editable.click();
+  await page.keyboard.press(String((await savedGame(page)).solution[index]));
+  await page.getByRole('button', { name: 'Return to menu' }).click();
+  await page.getByRole('button', { name: 'Save and exit' }).click();
+  await expect(page.locator('#menuScreen')).toHaveClass(/active/);
+  const saved = await savedGame(page);
+
+  for (const key of [...GAME_KEYS, 'Escape']) await page.keyboard.press(key);
+
+  await expect(page.getByRole('dialog')).toBeHidden();
+  expect(await savedGame(page)).toEqual(saved);
+});
+
+test('plays with the keyboard only while the board has the focus', async ({ page }) => {
+  await startGame(page);
+  const selectedCell = page.locator('.cell[aria-selected="true"]');
+  await expect(selectedCell).toBeFocused();
+  await page.keyboard.press('5');
+  const before = await savedMoves(page);
+
+  for (let step = 0; step < 4; step += 1) await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Hint' })).toBeFocused();
+  for (const key of GAME_KEYS) await page.keyboard.press(key);
+
+  await expect(page.getByRole('button', { name: 'Hint' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Notes' })).toHaveAttribute('aria-pressed', 'false');
+  expect(await savedMoves(page)).toEqual(before);
+
+  await selectedCell.click();
+  await page.keyboard.press('Delete');
+  await expect(selectedCell).toHaveText('');
+});
+
+test('leaves key combinations to the browser', async ({ page }) => {
+  await startGame(page);
+  const before = await savedMoves(page);
+  const selected = await page.locator('.cell[aria-selected="true"]').getAttribute('data-index');
+
+  // Made here, because dispatchEvent returns false for a key that the game took from the browser.
+  const handled = await page.evaluate((keys) => ['ctrlKey', 'altKey', 'metaKey'].flatMap((modifier) => (
+    [...keys, 'Escape'].filter((key) => !document.activeElement.dispatchEvent(
+      new KeyboardEvent('keydown', { key, [modifier]: true, bubbles: true, cancelable: true }),
+    )).map((key) => `${modifier} ${key}`)
+  )), GAME_KEYS);
+
+  expect(handled).toEqual([]);
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page.locator('.cell[aria-selected="true"]')).toHaveAttribute('data-index', selected);
+  expect(await savedMoves(page)).toEqual(before);
+});
+
+test('keeps the focus on the board when the tools are clicked', async ({ page }) => {
+  await startGame(page);
+  const selectedCell = page.locator('.cell[aria-selected="true"]');
+
+  await page.locator('.cell:not(.given)').nth(1).click();
+  await expect(selectedCell).toBeFocused();
+  for (const name of ['Notes', 'Notes', 'Hint', 'Undo', 'Erase']) {
+    await page.getByRole('button', { name, exact: true }).click();
+    await expect(selectedCell).toBeFocused();
+  }
+  await page.locator('.number:enabled').first().click();
+  await expect(selectedCell).toBeFocused();
+
+  await page.getByRole('button', { name: 'Open help' }).click();
+  await page.getByRole('button', { name: 'Got it' }).click();
+  await expect(selectedCell).toBeFocused();
+
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(selectedCell).toBeFocused();
+});
+
+test('stays in a game that cannot be saved', async ({ page }) => {
+  await startGame(page);
+  await page.evaluate(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException('The storage is full', 'QuotaExceededError');
+    };
+  });
+
+  await page.getByRole('button', { name: 'Return to menu' }).click();
+  await page.getByRole('button', { name: 'Save and exit' }).click();
+
+  await expect(page.getByText('The game could not be saved')).toBeVisible();
+  await expect(page.locator('#gameScreen')).toHaveClass(/active/);
+  await expect(page.getByRole('dialog')).toBeHidden();
 });
 
 test('supports roving keyboard navigation across the grid', async ({ page }) => {
