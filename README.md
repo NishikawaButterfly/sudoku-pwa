@@ -20,6 +20,7 @@ This repository turns the game into a Progressive Web App delivered over HTTPS. 
 - Candidate notes, hint, erase, undo and pause
 - Timer, mistake counter and a summary when you finish
 - Automatic progress saving (saved state is strictly validated before it is restored)
+- One saved game, played by one tab: the tab that started or continued it last
 - Sharing through the native Web Share API, with a clipboard fallback
 - Full keyboard play: roving focus on the grid, arrow-key navigation, descriptive cell labels, and keys that play only while the board has the focus
 
@@ -27,7 +28,7 @@ The touch layout works on phones, tablets and desktop browsers. The app installs
 
 ## Tests
 
-Dependency-free Node tests check the puzzle data: every puzzle, its stored solution and its clue count, plus a bounded solver that confirms all 24 puzzles have exactly one solution. Playwright then plays through the app in desktop Chrome and a Pixel 7 viewport. The regression suite covers persistence, the question before a saved game is replaced, corrupt saved state, notes, pause, mistakes, undo, modal isolation, keyboard navigation and the terminal completion state. GitHub Actions runs everything on each push to `main` and each pull request.
+Dependency-free Node tests check the puzzle data: every puzzle, its stored solution and its clue count, plus a bounded solver that confirms all 24 puzzles have exactly one solution. Playwright then plays through the app in desktop Chrome and a Pixel 7 viewport. The regression suite covers persistence, the question before a saved game is replaced, a game open in two tabs, corrupt saved state, notes, pause, mistakes, undo, modal isolation, keyboard navigation and the terminal completion state. GitHub Actions runs everything on each push to `main` and each pull request.
 
 > Difficulty labels are based on clue counts (42 to 25), not on a human-solving-technique rating.
 
@@ -43,7 +44,7 @@ flowchart LR
     TESTS --> DATA
 ```
 
-The browser loads a static app shell. `src/app.js` owns game state and presentation; `src/puzzles.js` holds the generated puzzle/solution pairs. Puzzles are precomputed, so generation and uniqueness checks never run in the browser. Progress stays in localStorage behind a strict boundary: malformed or inconsistent data is rejected instead of rendered, and a finished board is terminal, so it cannot be edited or silently saved again.
+The browser loads a static app shell. `src/app.js` owns game state and presentation; `src/puzzles.js` holds the generated puzzle/solution pairs. Puzzles are precomputed, so generation and uniqueness checks never run in the browser. Progress stays in localStorage behind a strict boundary: malformed or inconsistent data is rejected instead of rendered, and a finished board is terminal, so it cannot be edited or silently saved again. The saved game names the tab that plays it, and a tab that finds another name there goes back to the menu instead of saving its older copy.
 
 A few other choices worth mentioning. There is no framework, which keeps the small codebase easy to audit and deploy as static files. The service worker caches only this app's same-origin assets and deletes only older caches under its own prefix, so it cannot touch caches that belong to other apps on the same origin. Local and CI tests use a Node server rather than relying on a system Python command.
 

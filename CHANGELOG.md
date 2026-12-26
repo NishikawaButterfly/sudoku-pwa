@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-26
+
+### Fixed
+
+- A second tab no longer saves an older copy over the game. The tab that started
+  or continued it last plays it, and any other goes back to the menu and says
+  why (#11).
+- "Play again" asks before it replaces a game that another tab has saved (#11).
+
 ## [1.1.1] - 2026-12-26
 
 ### Fixed
@@ -38,7 +47,8 @@ First stable release.
 - Candidate notes, hints, undo and a saved game.
 - Installation as an app, and offline play.
 
-[Unreleased]: https://github.com/NishikawaButterfly/sudoku-pwa/compare/v1.1.1...HEAD
+[Unreleased]: https://github.com/NishikawaButterfly/sudoku-pwa/compare/v1.1.2...HEAD
+[1.1.2]: https://github.com/NishikawaButterfly/sudoku-pwa/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/NishikawaButterfly/sudoku-pwa/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/NishikawaButterfly/sudoku-pwa/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/NishikawaButterfly/sudoku-pwa/releases/tag/v1.0.0
