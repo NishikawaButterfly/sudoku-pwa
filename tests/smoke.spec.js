@@ -41,6 +41,42 @@ async function openMenuWithSavedGame(page, level, elapsed) {
   await page.reload();
 }
 
+async function continueInAnotherTab(context) {
+  const tab = await context.newPage();
+  await tab.goto('/');
+  await tab.getByRole('button', { name: 'Continue game' }).click();
+  return tab;
+}
+
+// Returns the key that wins the game.
+async function continueGameWithOneCellLeft(page) {
+  await page.goto('/');
+  const answer = await page.evaluate(async (key) => {
+    const { PUZZLES } = await import('/src/puzzles.js');
+    const item = PUZZLES.easy[0];
+    const puzzle = [...item.p].map(Number);
+    const solution = [...item.s].map(Number);
+    const index = puzzle.findIndex((value) => value === 0);
+    const values = [...solution];
+    values[index] = 0;
+    localStorage.setItem(key, JSON.stringify({
+      version: 3,
+      level: 'easy',
+      puzzle,
+      solution,
+      values,
+      notes: Array.from({ length: 81 }, () => []),
+      elapsed: 12,
+      mistakes: 0,
+      hints: 0,
+    }));
+    return solution[index];
+  }, STORAGE_KEY);
+  await page.reload();
+  await page.getByRole('button', { name: 'Continue game' }).click();
+  return String(answer);
+}
+
 test('starts a playable game and saves the entered value', async ({ page }) => {
   await page.goto('/');
   await expect(page).toHaveTitle(/Sudoku Instant/);
@@ -235,33 +271,10 @@ test('marks wrong entries, ignores repeated no-ops and restores state with undo'
 });
 
 test('keeps a completed game terminal and its result dialog non-dismissible', async ({ page }) => {
-  await page.goto('/');
-  const setup = await page.evaluate(async (key) => {
-    const { PUZZLES } = await import('/src/puzzles.js');
-    const item = PUZZLES.easy[0];
-    const puzzle = [...item.p].map(Number);
-    const solution = [...item.s].map(Number);
-    const index = puzzle.findIndex((value) => value === 0);
-    const values = [...solution];
-    values[index] = 0;
-    localStorage.setItem(key, JSON.stringify({
-      version: 3,
-      level: 'easy',
-      puzzle,
-      solution,
-      values,
-      notes: Array.from({ length: 81 }, () => []),
-      elapsed: 12,
-      mistakes: 0,
-      hints: 0,
-    }));
-    return { index, answer: solution[index] };
-  }, STORAGE_KEY);
-  await page.reload();
-  await page.getByRole('button', { name: 'Continue game' }).click();
+  const answer = await continueGameWithOneCellLeft(page);
   // A press on a completed number must not take the keys from the board.
   await page.locator('.number:disabled').first().click({ force: true });
-  await page.keyboard.press(String(setup.answer));
+  await page.keyboard.press(answer);
 
   await expect(page.getByRole('heading', { name: 'Completed!' })).toBeVisible();
   expect(await page.evaluate((key) => localStorage.getItem(key), STORAGE_KEY)).toBeNull();
@@ -368,6 +381,87 @@ test('stays in a game that cannot be saved', async ({ page }) => {
   await expect(page.getByText('The game could not be saved')).toBeVisible();
   await expect(page.locator('#gameScreen')).toHaveClass(/active/);
   await expect(page.getByRole('dialog')).toBeHidden();
+});
+
+test('a tab left open does not write its older copy over the game', async ({ page, context }) => {
+  await startGame(page);
+  const other = await continueInAnotherTab(context);
+  const cell = other.locator('.cell:not(.given)').first();
+  const index = Number(await cell.getAttribute('data-index'));
+  const answer = (await savedGame(other)).solution[index];
+  await cell.click();
+  await other.keyboard.press(String(answer));
+
+  // A page saves its game as it is left.
+  await page.goto('about:blank');
+
+  expect((await savedGame(other)).values[index]).toBe(answer);
+});
+
+test('gives the game to the tab that continued it last', async ({ page, context }) => {
+  await startGame(page);
+  await page.getByRole('button', { name: 'Return to menu' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+
+  const other = await continueInAnotherTab(context);
+
+  await expect(page.locator('#menuScreen')).toHaveClass(/active/);
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page.getByText('The saved game changed in another tab')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Continue game' }).click();
+  await expect(page.locator('#gameScreen')).toHaveClass(/active/);
+  await expect(other.locator('#menuScreen')).toHaveClass(/active/);
+});
+
+test('a hidden tab says that it lost the game once it is seen again', async ({ page, context }) => {
+  await startGame(page);
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await continueInAnotherTab(context);
+  await expect(page.locator('#menuScreen')).toHaveClass(/active/);
+  await expect(page.locator('#toast')).not.toHaveClass(/visible/);
+
+  await page.evaluate(() => {
+    delete document.hidden;
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+
+  await expect(page.locator('#toast')).toHaveClass(/visible/);
+});
+
+test('a game deleted in one tab is not saved again by another', async ({ page, context }) => {
+  await startGame(page);
+  const other = await continueInAnotherTab(context);
+  await other.getByRole('button', { name: 'Return to menu' }).click();
+  await other.getByRole('button', { name: 'Delete game' }).click();
+
+  await page.goto('about:blank');
+
+  expect(await savedGame(other)).toBeNull();
+});
+
+test('the menu offers a game that another tab has saved', async ({ page, context }) => {
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Continue game' })).toBeHidden();
+
+  await startGame(await context.newPage());
+
+  await expect(page.getByRole('button', { name: 'Continue game' })).toBeVisible();
+});
+
+test('"Play again" asks before it replaces the game of another tab', async ({ page, context }) => {
+  await page.keyboard.press(await continueGameWithOneCellLeft(page));
+  await expect(page.getByRole('heading', { name: 'Completed!' })).toBeVisible();
+  const other = await context.newPage();
+  await startGame(other, 'hard');
+
+  await page.getByRole('button', { name: 'Play again' }).click();
+
+  await expect(page.getByRole('heading', { name: 'Start a new game?' })).toBeVisible();
+  expect((await savedGame(other)).level).toBe('hard');
 });
 
 test('supports roving keyboard navigation across the grid', async ({ page }) => {
