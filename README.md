@@ -21,7 +21,7 @@ This repository turns the game into a Progressive Web App delivered over HTTPS. 
 - Timer, mistake counter and a summary when you finish
 - Automatic progress saving (saved state is strictly validated before it is restored)
 - Sharing through the native Web Share API, with a clipboard fallback
-- Full keyboard play: roving focus on the grid, arrow-key navigation, descriptive cell labels
+- Full keyboard play: roving focus on the grid, arrow-key navigation, descriptive cell labels, and keys that play only while the board has the focus
 
 The touch layout works on phones, tablets and desktop browsers. The app installs through a web manifest and keeps an offline cache that is isolated to this app. There are no accounts, no analytics, no ads and no external runtime services.
 

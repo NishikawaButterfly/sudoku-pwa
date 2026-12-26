@@ -15,8 +15,8 @@
 }
 
 .number:disabled {
-  cursor: default;
   opacity: .28;
+  pointer-events: none;
 }
 
 .cell[aria-invalid="true"] {

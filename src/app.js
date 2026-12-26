@@ -43,8 +43,10 @@ function readSavedGame() {
 function writeSavedGame(value) {
   try {
     localStorage.setItem(STORAGE_KEY, value);
+    return true;
   } catch {
     showToast('The game could not be saved');
+    return false;
   }
 }
 
@@ -210,7 +212,7 @@ function newGame(level) {
   render();
   saveGame();
   startTimer();
-  gameScreen.focus({ preventScroll: true });
+  focusBoard();
 }
 
 function showGame() {
@@ -223,6 +225,8 @@ function showGame() {
 }
 
 function showMenu() {
+  // A game left in memory here would still answer to Escape, and be saved again on leaving the page.
+  game = null;
   stopTimer();
   gameScreen.classList.remove('active');
   gameScreen.setAttribute('aria-hidden', 'true');
@@ -240,9 +244,10 @@ function updateContinueButton() {
 }
 
 function saveGame() {
-  if (!game || completed) return;
-  writeSavedGame(JSON.stringify({ ...game, version: STATE_VERSION, notes: cloneNotes(game.notes) }));
+  if (!game || completed) return true;
+  const saved = writeSavedGame(JSON.stringify({ ...game, version: STATE_VERSION, notes: cloneNotes(game.notes) }));
   updateContinueButton();
+  return saved;
 }
 
 function loadGame() {
@@ -264,7 +269,7 @@ function loadGame() {
   showGame();
   render();
   startTimer();
-  gameScreen.focus({ preventScroll: true });
+  focusBoard();
 }
 
 function startTimer() {
@@ -307,7 +312,7 @@ function cellDescription(index) {
 }
 
 function renderBoard() {
-  const restoreBoardFocus = boardElement.contains(document.activeElement);
+  const restoreBoardFocus = boardHasFocus();
   boardElement.replaceChildren();
 
   for (let row = 0; row < 9; row += 1) {
@@ -355,16 +360,22 @@ function renderBoard() {
   }
 
   applyHighlights();
-  if (restoreBoardFocus && selected >= 0) {
-    window.requestAnimationFrame(() => boardElement.querySelector(`[data-index="${selected}"]`)?.focus());
-  }
+  if (restoreBoardFocus) focusBoard();
 }
 
-function selectCell(index, focus = false) {
+function boardHasFocus() {
+  return boardElement.contains(document.activeElement);
+}
+
+function focusBoard() {
+  boardElement.querySelector(`[data-index="${selected}"]`)?.focus({ preventScroll: true });
+}
+
+function selectCell(index) {
   if (paused || completed || !modal.hidden) return;
   selected = index;
   applyHighlights();
-  if (focus) boardElement.querySelector(`[data-index="${selected}"]`)?.focus();
+  boardElement.querySelector(`[data-index="${selected}"]`)?.focus();
 }
 
 function applyHighlights() {
@@ -521,7 +532,9 @@ function renderNumberPad() {
     numberPad.appendChild(button);
   }
   if (isIntegerBetween(focusedNumber, 1, 9)) {
-    window.requestAnimationFrame(() => numberPad.querySelector(`[data-number="${focusedNumber}"]`)?.focus());
+    const button = numberPad.querySelector(`[data-number="${focusedNumber}"]`);
+    if (button.disabled) focusBoard();
+    else button.focus();
   }
 }
 
@@ -553,8 +566,6 @@ function showWinModal() {
   });
   byId('menuButton').addEventListener('click', () => {
     closeModal({ force: true });
-    game = null;
-    completed = false;
     showMenu();
   });
 }
@@ -565,7 +576,7 @@ function togglePause(forceResume = false) {
   byId('pauseCover').hidden = !paused;
   if (!paused) {
     saveGame();
-    boardElement.querySelector(`[data-index="${selected}"]`)?.focus();
+    focusBoard();
   } else {
     byId('resumeButton').focus();
   }
@@ -583,13 +594,11 @@ function confirmBackToMenu() {
     </div>
   `);
   byId('saveExitButton').addEventListener('click', () => {
-    saveGame();
     closeModal();
-    showMenu();
+    if (saveGame()) showMenu();
   });
   byId('deleteExitButton').addEventListener('click', () => {
     removeSavedGame();
-    game = null;
     closeModal();
     showMenu();
   });
@@ -606,7 +615,7 @@ function showHelp() {
         <li>Use <strong>Notes</strong> to record candidates.</li>
         <li><strong>Hint</strong> completes one cell correctly.</li>
         <li>Your game is saved automatically.</li>
-        <li>Use number keys, arrow keys, Home, End, Delete and N on a keyboard.</li>
+        <li>On a keyboard, use the number keys, the arrow keys, Home, End, Delete and N while a cell has the focus.</li>
       </ul>
     </div>
     <div class="modal-actions"><button class="primary" id="closeHelpButton" type="button">Got it</button></div>
@@ -681,7 +690,7 @@ function moveSelection(key) {
   if (key === 'ArrowDown' && row < 8) next += 9;
   if (key === 'Home') next = row * 9;
   if (key === 'End') next = row * 9 + 8;
-  selectCell(next, true);
+  selectCell(next);
 }
 
 document.querySelectorAll('[data-level]').forEach((button) => {
@@ -706,6 +715,11 @@ modal.addEventListener('click', (event) => {
   if (event.target === modal && modalDismissible) closeModal();
 });
 
+// The press of a mouse or a finger would take the focus from the board, and the keys with it.
+document.addEventListener('mousedown', (event) => {
+  if (boardHasFocus()) event.preventDefault();
+});
+
 document.addEventListener('keydown', (event) => {
   if (!modal.hidden) {
     if (event.key === 'Tab') trapModalFocus(event);
@@ -713,6 +727,14 @@ document.addEventListener('keydown', (event) => {
     return;
   }
   if (!game || paused || completed) return;
+  if (event.ctrlKey || event.altKey || event.metaKey) return;
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    confirmBackToMenu();
+    return;
+  }
+
+  if (!boardHasFocus()) return;
   if (/^[1-9]$/.test(event.key)) {
     event.preventDefault();
     enterNumber(Number(event.key));
@@ -723,9 +745,6 @@ document.addEventListener('keydown', (event) => {
     event.preventDefault();
     notesMode = !notesMode;
     render();
-  } else if (event.key === 'Escape') {
-    event.preventDefault();
-    confirmBackToMenu();
   } else if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) {
     event.preventDefault();
     moveSelection(event.key);
