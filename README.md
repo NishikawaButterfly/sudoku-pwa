@@ -64,7 +64,9 @@ sudoku-pwa/
 |   |-- run-e2e.js
 |   |-- server.js
 |   `-- smoke.spec.js
-|-- unit/puzzles.test.js
+|-- unit/
+|   |-- puzzles.test.js
+|   `-- version.test.js
 |-- tools/
 |   |-- capture-screenshot.js
 |   `-- generate_puzzles.py
@@ -72,6 +74,7 @@ sudoku-pwa/
 |-- manifest.webmanifest
 |-- playwright.config.js
 |-- sw.js
+|-- CHANGELOG.md
 `-- README.md
 ```
 

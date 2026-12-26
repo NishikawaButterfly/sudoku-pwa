@@ -1,0 +1,44 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [1.1.1] - 2026-12-26
+
+### Fixed
+
+- Choosing a level while an unfinished game is saved asks before the new game
+  replaces it. One wrong tap lost the game (#4).
+- In a double tap on a level, the second tap no longer lands on the button that
+  deletes the saved game. Such a button waits half a second (#8).
+- The keys of the game act only while the board has the focus, and combinations
+  with Ctrl, Alt and Cmd are left to the browser. On the menu they played the
+  saved game out of sight (#5).
+- When the browser cannot save a game, "Save and exit" keeps it open and says
+  so (#5).
+
+## [1.1.0] - 2026-08-03
+
+### Changed
+
+- The official demo moved to GitHub Pages, which publishes `main`. The game did
+  not change.
+
+## [1.0.0] - 2026-08-01
+
+First stable release.
+
+### Added
+
+- Six levels with 24 puzzles, each with exactly one solution.
+- Candidate notes, hints, undo and a saved game.
+- Installation as an app, and offline play.
+
+[Unreleased]: https://github.com/NishikawaButterfly/sudoku-pwa/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/NishikawaButterfly/sudoku-pwa/compare/v1.1.0...v1.1.1
+[1.1.0]: https://github.com/NishikawaButterfly/sudoku-pwa/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/NishikawaButterfly/sudoku-pwa/releases/tag/v1.0.0
