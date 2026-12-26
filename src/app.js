@@ -13,6 +13,8 @@ const STORAGE_KEY = 'sudoku-instantaneo-state-v2';
 const STATE_VERSION = 3;
 const HISTORY_LIMIT = 100;
 const DOUBLE_TAP_MS = 500;
+// The saved game names the tab that plays it.
+const TAB_ID = Math.random().toString(36).slice(2);
 
 const byId = (id) => document.getElementById(id);
 const menuScreen = byId('menuScreen');
@@ -24,6 +26,7 @@ const modalContent = byId('modalContent');
 const appElement = byId('main');
 
 let game = null;
+let gameClaimed = false;
 let selected = -1;
 let notesMode = false;
 let paused = false;
@@ -211,7 +214,7 @@ function newGame(level) {
   history = [];
   showGame();
   render();
-  saveGame();
+  claimGame();
   startTimer();
   focusBoard();
 }
@@ -246,9 +249,39 @@ function updateContinueButton() {
 
 function saveGame() {
   if (!game || completed) return true;
-  const saved = writeSavedGame(JSON.stringify({ ...game, version: STATE_VERSION, notes: cloneNotes(game.notes) }));
+  if (leaveIfAnotherTabPlays()) return false;
+  const saved = writeSavedGame(JSON.stringify({
+    ...game,
+    version: STATE_VERSION,
+    notes: cloneNotes(game.notes),
+    tab: TAB_ID,
+  }));
+  gameClaimed ||= saved;
   updateContinueButton();
   return saved;
+}
+
+// One game can be saved, and several tabs can show it. It belongs to the tab that
+// started or continued it last. Any other holds an older copy and must not save it.
+function claimGame() {
+  gameClaimed = false;
+  saveGame();
+}
+
+function leaveIfAnotherTabPlays() {
+  if (!gameClaimed || savedBy() === TAB_ID) return false;
+  closeModal({ force: true });
+  showMenu();
+  showToastWhenVisible('The saved game changed in another tab');
+  return true;
+}
+
+function savedBy() {
+  try {
+    return JSON.parse(readSavedGame())?.tab;
+  } catch {
+    return undefined;
+  }
 }
 
 function loadGame() {
@@ -269,6 +302,7 @@ function loadGame() {
   history = [];
   showGame();
   render();
+  claimGame();
   startTimer();
   focusBoard();
 }
@@ -511,8 +545,8 @@ function hint() {
   selected = index;
   removePeerNote(index, game.values[index]);
   render();
-  saveGame();
   showToast('Hint placed');
+  saveGame();
   checkWin();
 }
 
@@ -540,7 +574,7 @@ function renderNumberPad() {
 }
 
 function checkWin() {
-  if (!game.values.every((value, index) => value === game.solution[index])) return;
+  if (!game?.values.every((value, index) => value === game.solution[index])) return;
   completed = true;
   stopTimer();
   removeSavedGame();
@@ -562,8 +596,10 @@ function showWinModal() {
   `, { dismissible: false });
   byId('shareResultButton').addEventListener('click', () => shareText(`🧩 ${result} Can you beat it?`));
   byId('newGameButton').addEventListener('click', () => {
+    const { level } = game;
     closeModal({ force: true });
-    newGame(game.level);
+    showMenu();
+    chooseLevel(level);
   });
   byId('menuButton').addEventListener('click', () => {
     closeModal({ force: true });
@@ -577,7 +613,7 @@ function togglePause(forceResume = false) {
   byId('pauseCover').hidden = !paused;
   if (!paused) {
     saveGame();
-    focusBoard();
+    if (game) focusBoard();
   } else {
     byId('resumeButton').focus();
   }
@@ -599,6 +635,7 @@ function confirmBackToMenu() {
     if (saveGame()) showMenu();
   });
   byId('deleteExitButton').addEventListener('click', () => {
+    if (leaveIfAnotherTabPlays()) return;
     removeSavedGame();
     closeModal();
     showMenu();
@@ -666,6 +703,14 @@ function showToast(message) {
   toast.classList.add('visible');
   clearTimeout(toast.timeoutId);
   toast.timeoutId = setTimeout(() => toast.classList.remove('visible'), 1800);
+}
+
+function showToastWhenVisible(message) {
+  if (document.hidden) {
+    document.addEventListener('visibilitychange', () => showToast(message), { once: true });
+  } else {
+    showToast(message);
+  }
 }
 
 async function shareText(text, url = '') {
@@ -766,6 +811,13 @@ document.addEventListener('visibilitychange', () => {
 });
 
 window.addEventListener('beforeunload', saveGame);
+
+window.addEventListener('storage', (event) => {
+  // There is no key when a tab clears the whole storage.
+  if (event.key !== null && event.key !== STORAGE_KEY) return;
+  if (!game) updateContinueButton();
+  else if (!completed) leaveIfAnotherTabPlays();
+});
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
