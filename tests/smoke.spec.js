@@ -118,6 +118,54 @@ test('asks before a new game replaces the saved one', async ({ page }) => {
   expect((await savedGame(page)).level).toBe('easy');
 });
 
+test('the second tap of a double tap does not delete the saved game', async ({ page }) => {
+  await page.clock.install();
+  await page.setViewportSize({ width: 412, height: 839 });
+  await openMenuWithSavedGame(page, 'easy', 180);
+  const saved = await savedGame(page);
+  const remove = page.getByRole('button', { name: 'Delete it and play' });
+
+  // A point of the menu that belongs to a level and that this button covers.
+  await page.locator('[data-level="hard"]').click();
+  const covered = await remove.boundingBox();
+  await page.keyboard.press('Escape');
+  const point = await page.evaluate(({ x, y, width, height }) => {
+    const points = Array.from({ length: Math.floor(height) }, (_, row) => [x + width / 4, y + row]);
+    const onLevels = points.filter((at) => document.elementFromPoint(...at)?.closest('[data-level]'));
+    return onLevels[Math.floor(onLevels.length / 2)] ?? null;
+  }, covered);
+  expect(point).not.toBeNull();
+
+  // Time stands still, so a slow machine cannot use up the half second.
+  await page.clock.pauseAt(Date.now() + 60_000);
+  await page.mouse.dblclick(...point);
+
+  await expect(page.getByRole('dialog')).toContainText('You have an unfinished Easy game');
+  expect(await savedGame(page)).toEqual(saved);
+});
+
+test('a button that deletes the game waits for half a second', async ({ page }) => {
+  await page.clock.install();
+  await startGame(page);
+  await page.clock.pauseAt(Date.now() + 60_000);
+  const save = page.getByRole('button', { name: 'Save and exit' });
+  const remove = page.getByRole('button', { name: 'Delete game' });
+
+  await page.getByRole('button', { name: 'Return to menu' }).click();
+  await expect(save).toBeEnabled();
+  await expect(save).toBeFocused();
+  await expect(remove).toBeDisabled();
+  await page.clock.runFor(499);
+  await expect(remove).toBeDisabled();
+
+  await page.clock.runFor(1);
+  await expect(remove).toBeEnabled();
+  await expect(save).toBeFocused();
+  await remove.click();
+  await expect(page.locator('#menuScreen')).toHaveClass(/active/);
+  expect(await savedGame(page)).toBeNull();
+});
+
 test('starts a level at once when no game would be lost', async ({ page }) => {
   await page.goto('/');
   await page.evaluate((key) => localStorage.setItem(key, 'not a game'), STORAGE_KEY);

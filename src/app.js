@@ -12,6 +12,7 @@ const LEVELS = {
 const STORAGE_KEY = 'sudoku-instantaneo-state-v2';
 const STATE_VERSION = 3;
 const HISTORY_LIMIT = 100;
+const DOUBLE_TAP_MS = 500;
 
 const byId = (id) => document.getElementById(id);
 const menuScreen = byId('menuScreen');
@@ -627,6 +628,11 @@ function openModal(content, { dismissible = true } = {}) {
   lastFocusedElement = document.activeElement;
   modalDismissible = dismissible;
   modalContent.innerHTML = content;
+  // A dialog can open right under the finger that asked for it. The second tap
+  // of a double tap must not find a button that deletes the game.
+  const dangerous = modalContent.querySelectorAll('.danger');
+  dangerous.forEach((button) => { button.disabled = true; });
+  setTimeout(() => dangerous.forEach((button) => { button.disabled = false; }), DOUBLE_TAP_MS);
   modal.hidden = false;
   appElement.inert = true;
   modal.querySelector('button')?.focus();

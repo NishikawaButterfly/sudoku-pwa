@@ -240,7 +240,8 @@ button:focus-visible, a:focus-visible { outline: 3px solid #ffbf47; outline-offs
 .modal-actions button { border: 0; border-radius: 13px; padding: .75rem; font-weight: 850; cursor: pointer; }
 .primary { background: var(--brand); color: #fff; }
 .secondary { background: #e7efed; color: #26463f; }
-.danger { background: #ffe7e7; color: #9f1b1b; }
+.danger { background: #ffe7e7; color: #9f1b1b; transition: opacity .16s ease; }
+.modal-actions .danger:disabled { opacity: .4; cursor: default; }
 .help { text-align: left; font-size: .9rem; line-height: 1.55; }
 .toast {
   position: fixed;
