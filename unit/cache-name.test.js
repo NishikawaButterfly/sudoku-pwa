@@ -76,7 +76,7 @@ test('two files that exchange their contents change the name', (t) => {
 test('a file that joins or leaves the list changes the name', (t) => {
   const joined = copyOfThePage(t);
   writeFileSync(join(joined, 'src/more.js'), '');
-  change(joined, 'sw.js', (text) => text.replace("  './src/app.js',\n", "$&  './src/more.js',\n"));
+  change(joined, 'sw.js', (text) => text.replace("  './src/puzzles.js',\n", "$&  './src/more.js',\n"));
   assert.deepEqual(storedFiles(joined), [...FILES, 'src/more.js'].sort());
 
   const left = copyOfThePage(t);
@@ -106,7 +106,7 @@ test('a picture is read as it is, also where its bytes look like a line end', (t
 test('a file of a type that is not known is refused', (t) => {
   const root = copyOfThePage(t);
   writeFileSync(join(root, 'src/more.bin'), '');
-  change(root, 'sw.js', (text) => text.replace("'./src/app.js'", "'./src/more.bin'"));
+  change(root, 'sw.js', (text) => text.replace("'./src/puzzles.js'", "'./src/more.bin'"));
   assert.throws(() => cacheNameOf(root), /src\/more\.bin/);
 });
 
