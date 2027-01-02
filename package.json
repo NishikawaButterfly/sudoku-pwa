@@ -5,10 +5,12 @@
   "type": "module",
   "description": "Responsive, accessible and installable Sudoku Progressive Web App.",
   "scripts": {
+    "cache": "node tools/write-cache-name.js",
+    "cache:check": "node tools/write-cache-name.js --check",
     "dev": "node tests/server.js",
     "screenshot": "node tools/capture-screenshot.js",
     "test": "npm run test:data && npm run test:e2e",
-    "test:data": "node --test unit/puzzles.test.js unit/version.test.js unit/worker.test.js",
+    "test:data": "node --test unit/cache-name.test.js unit/puzzles.test.js unit/version.test.js unit/worker.test.js",
     "test:e2e": "node tests/run-e2e.js",
     "test:ui": "node tests/run-e2e.js --ui"
   },

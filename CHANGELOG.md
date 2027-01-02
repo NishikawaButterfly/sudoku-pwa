@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The name of the cache in `sw.js` ends with a digest of the files of the page,
+  which `npm run cache` writes. The unit tests fail when a file has changed and
+  the name has not, because the change would never reach a browser that has the
+  game (#18).
+
 ### Fixed
 
 - A visit runs the page, the script and the style sheets of one release. The first

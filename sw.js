@@ -1,6 +1,7 @@
-// A cache holds the files of one release: raise its number with every change of a file below.
+// A cache holds the files of one release, and its name follows from them. After a change of this
+// list or of a file in it, run "npm run cache". A unit test refuses a stale name.
 const CACHE_PREFIX = 'sudoku-instant-';
-const CACHE_NAME = `${CACHE_PREFIX}v8`;
+const CACHE_NAME = `${CACHE_PREFIX}a8da7ce6ed69ec73`;
 const APP_SHELL = [
   './',
   './index.html',

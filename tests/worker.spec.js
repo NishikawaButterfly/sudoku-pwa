@@ -6,11 +6,11 @@ import { fileURLToPath } from 'node:url';
 
 import { test as base, expect } from '@playwright/test';
 
+import { readWorker, writeCacheName } from '../tools/cache-name.js';
 import { createSite, HOST } from './site.js';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const PAGE_FILES = ['index.html', 'manifest.webmanifest', 'sw.js', 'src', 'assets'];
-const CACHE_NUMBER = /(?<=\$\{CACHE_PREFIX\}v)\d+/;
 const NOTICE = 'An update is ready for your next visit';
 // An update waits for the browser to look for it, which takes longer than a change of the page.
 const UPDATE = { timeout: 20_000 };
@@ -70,15 +70,12 @@ document.documentElement.dataset.script = 'next';
 document.getElementById('menuTitle').textContent = 'Choose a level';
 `);
         await site.change('src/styles.css', (text) => `${text}\n:root { --release: next; }\n`);
-        await site.change('sw.js', (text) => text.replace(CACHE_NUMBER, (number) => Number(number) + 1));
+        if (!writeCacheName(folder)) throw new Error('The release did not change the name of the cache');
       },
 
       remove: (name) => rm(join(folder, name)),
 
-      async cacheName() {
-        const [number] = (await readFile(join(folder, 'sw.js'), 'utf8')).match(CACHE_NUMBER);
-        return `sudoku-instant-v${number}`;
-      },
+      cacheName: () => readWorker(folder).name,
 
       async stop() {
         if (!server.listening) return;
@@ -139,12 +136,13 @@ async function play(page, button) {
 const continueButton = (page) => page.getByRole('button', { name: 'Continue game' });
 
 test('a visit runs the files of one release', async ({ page, context, site }) => {
-  const former = await site.cacheName();
+  const former = site.cacheName();
   await firstVisit(page, site);
   expect(await releaseOf(page)).toEqual(FORMER_RELEASE);
 
   await site.release();
-  const next = await site.cacheName();
+  const next = site.cacheName();
+  expect(next).not.toBe(former);
   await page.reload();
   expect(await releaseOf(page)).toEqual(FORMER_RELEASE);
   await expect(page.locator('#toast')).toHaveText(NOTICE, UPDATE);
@@ -171,7 +169,7 @@ test('a reader of release 1.1.2 goes over to this one', async ({ page, context, 
   await play(page, page.locator('[data-level="easy"]'));
 
   await closeEveryPage(context);
-  await waitForTheOnlyCache(context, site, await site.cacheName());
+  await waitForTheOnlyCache(context, site, site.cacheName());
   const later = await context.newPage();
   await later.goto(site.url);
   expect(await later.evaluate(() => navigator.serviceWorker.controller?.state)).toBe('activated');
