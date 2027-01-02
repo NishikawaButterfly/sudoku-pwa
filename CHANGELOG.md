@@ -7,8 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The page can be read in eleven languages: English, Spanish, simplified Chinese,
+  Arabic, German, Hindi, Thai, Polish, French, Russian and Japanese. A selector on
+  the menu and below the game changes the language without losing the game, and
+  `?lang=` in the address, the last choice or the browser decides it at the start.
+  The title and the descriptions that search engines read, and the web manifest,
+  stay in English.
+
 ### Changed
 
+- A notice that is too long for one line goes on in a second one. It was cut at the
+  edge of a narrow screen.
+- The script and the two style sheets have new addresses, so that a browser that
+  still has release 1.1.2 does not run the new page with its former files.
 - The name of the cache in `sw.js` ends with a digest of the files of the page,
   which `npm run cache` writes. The unit tests fail when a file has changed and
   the name has not, because the change would never reach a browser that has the
