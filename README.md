@@ -28,7 +28,7 @@ The touch layout works on phones, tablets and desktop browsers. The app installs
 
 ## Tests
 
-Dependency-free Node tests check the puzzle data: every puzzle, its stored solution and its clue count, plus a bounded solver that confirms all 24 puzzles have exactly one solution. Playwright then plays through the app in desktop Chrome and a Pixel 7 viewport. The regression suite covers persistence, the question before a saved game is replaced, a game open in two tabs, corrupt saved state, notes, pause, mistakes, undo, modal isolation, keyboard navigation and the terminal completion state. GitHub Actions runs everything on each push to `main` and each pull request.
+Dependency-free Node tests check the puzzle data: every puzzle, its stored solution and its clue count, plus a bounded solver that confirms all 24 puzzles have exactly one solution. Another test checks that the service worker stores every file the page asks for. Playwright then plays through the app in desktop Chrome and a Pixel 7 viewport. The regression suite covers persistence, the question before a saved game is replaced, a game open in two tabs, corrupt saved state, notes, pause, mistakes, undo, modal isolation, keyboard navigation and the terminal completion state. It also covers the service worker: the step from one release to the next, a release that cannot be stored whole, and play without a network. GitHub Actions runs everything on each push to `main` and each pull request.
 
 > Difficulty labels are based on clue counts (42 to 25), not on a human-solving-technique rating.
 
@@ -45,6 +45,8 @@ flowchart LR
 ```
 
 The browser loads a static app shell. `src/app.js` owns game state and presentation; `src/puzzles.js` holds the generated puzzle/solution pairs. Puzzles are precomputed, so generation and uniqueness checks never run in the browser. Progress stays in localStorage behind a strict boundary: malformed or inconsistent data is rejected instead of rendered, and a finished board is terminal, so it cannot be edited or silently saved again. The saved game names the tab that plays it, and a tab that finds another name there goes back to the menu instead of saving its older copy.
+
+The service worker keeps each visit on one release. It stores all the files of a release in a cache of its own and answers the page, the scripts and the style sheets from there; only a file that is not stored comes from the network. So a release reaches a reader on a visit after the one that downloaded it: the new worker stores the new files in the background, the page says that an update is ready, and the new release takes over once every tab and window of the game is closed. A reload alone does not bring it. If one file of a release cannot be stored, the release before it stays and the browser tries again on a later visit. Each change of a file of the page needs a higher cache number in `sw.js`, because without it a browser that has the game never gets the change.
 
 A few other choices worth mentioning. There is no framework, which keeps the small codebase easy to audit and deploy as static files. The service worker caches only this app's same-origin assets and deletes only older caches under its own prefix, so it cannot touch caches that belong to other apps on the same origin. Local and CI tests use a Node server rather than relying on a system Python command.
 
@@ -64,10 +66,13 @@ sudoku-pwa/
 |-- tests/
 |   |-- run-e2e.js
 |   |-- server.js
-|   `-- smoke.spec.js
+|   |-- site.js
+|   |-- smoke.spec.js
+|   `-- worker.spec.js
 |-- unit/
 |   |-- puzzles.test.js
-|   `-- version.test.js
+|   |-- version.test.js
+|   `-- worker.test.js
 |-- tools/
 |   |-- capture-screenshot.js
 |   `-- generate_puzzles.py
@@ -90,6 +95,8 @@ npm run dev
 
 Open `http://127.0.0.1:4173`.
 
+The service worker answers from its cache here too, so an edit does not show on a reload. While you work on the page, let the developer tools of the browser bypass the service worker.
+
 ## Run the tests
 
 Install the Playwright browser once:
@@ -103,6 +110,8 @@ Then run the data and browser suites:
 ```bash
 npm test
 ```
+
+One browser test starts from release 1.1.2 and reads its files from the git tag `v1.1.2`. A shallow clone has to fetch that tag first.
 
 Individual commands:
 
@@ -131,6 +140,7 @@ Game state stays on your device. The app sends no gameplay data, includes no tra
 - Progress lives in one browser profile; there is no sync across devices.
 - English only, one visual theme.
 - Offline use only kicks in after the first successful online visit.
+- A new release shows only after every tab and window of the game has been closed.
 
 ## Roadmap
 

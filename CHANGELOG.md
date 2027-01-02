@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A visit runs the page, the script and the style sheets of one release. The first
+  visit after a release showed the new page with the former script. A release now
+  takes over once every tab of the game is closed (#16).
+
 ## [1.1.2] - 2026-12-26
 
 ### Fixed
