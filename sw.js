@@ -1,5 +1,6 @@
+// A cache holds the files of one release: raise its number with every change of a file below.
 const CACHE_PREFIX = 'sudoku-instant-';
-const CACHE_NAME = `${CACHE_PREFIX}v7`;
+const CACHE_NAME = `${CACHE_PREFIX}v8`;
 const APP_SHELL = [
   './',
   './index.html',
@@ -13,9 +14,11 @@ const APP_SHELL = [
   './assets/screenshots/gameplay.png',
 ];
 
+// The new worker waits until every page of the former one is closed: no skipWaiting here.
+// The files come from the site, because the browser may still keep those of the former release.
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)));
-  self.skipWaiting();
+  const files = APP_SHELL.map((file) => new Request(file, { cache: 'reload' }));
+  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(files)));
 });
 
 self.addEventListener('activate', (event) => {
@@ -30,6 +33,14 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+// The page may be opened with a query string, such as ?source=pwa.
+// A file from the network is not stored, because it may belong to another release.
+async function respond(request) {
+  const cache = await caches.open(CACHE_NAME);
+  const cached = await cache.match(request, { ignoreSearch: request.mode === 'navigate' });
+  return cached ?? fetch(request);
+}
+
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
@@ -37,31 +48,5 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  if (request.mode === 'navigate') {
-    event.respondWith(
-      fetch(request)
-        .then(async (response) => {
-          if (response.ok) {
-            const cache = await caches.open(CACHE_NAME);
-            await cache.put('./index.html', response.clone());
-          }
-          return response;
-        })
-        .catch(() => caches.match('./index.html')),
-    );
-    return;
-  }
-
-  event.respondWith(
-    caches.match(request).then((cached) => {
-      if (cached) return cached;
-      return fetch(request).then(async (response) => {
-        if (response.ok) {
-          const cache = await caches.open(CACHE_NAME);
-          await cache.put(request, response.clone());
-        }
-        return response;
-      });
-    }),
-  );
+  event.respondWith(respond(request));
 });
