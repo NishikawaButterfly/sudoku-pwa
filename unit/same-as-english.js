@@ -6,17 +6,33 @@ export const SAME_AS_ENGLISH = {
     // The name of the game.
     'document.title',
     'header.name',
-    // What stands between two numbers of a list, a comma in most languages.
+  ],
+  es: [
+    // "Pro" is the Spanish word too.
+    'level.pro',
+    // A comma stands between two numbers of a list, here and wherever else this entry is named.
     'cell.candidates.list',
   ],
-  es: [],
   'zh-Hans': [],
   ar: [],
-  de: [],
-  hi: [],
-  th: [],
-  pl: [],
-  fr: [],
-  ru: [],
+  de: ['cell.candidates.list'],
+  hi: ['cell.candidates.list'],
+  th: ['cell.candidates.list'],
+  pl: [
+    // "Pro" and "Menu" are Polish words too.
+    'level.pro',
+    'result.menu',
+    'cell.candidates.list',
+  ],
+  fr: [
+    // "Expert", "Pro", "Notes", "Pause" and "Menu" are French words too.
+    'level.expert',
+    'level.pro',
+    'tools.notes',
+    'tools.pause',
+    'result.menu',
+    'cell.candidates.list',
+  ],
+  ru: ['cell.candidates.list'],
   ja: [],
 };
