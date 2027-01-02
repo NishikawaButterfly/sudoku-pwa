@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2027-01-02
+
 ### Added
 
 - The page can be read in eleven languages: English, Spanish, simplified Chinese,
@@ -73,7 +75,8 @@ First stable release.
 - Candidate notes, hints, undo and a saved game.
 - Installation as an app, and offline play.
 
-[Unreleased]: https://github.com/NishikawaButterfly/sudoku-pwa/compare/v1.1.2...HEAD
+[Unreleased]: https://github.com/NishikawaButterfly/sudoku-pwa/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/NishikawaButterfly/sudoku-pwa/compare/v1.1.2...v1.2.0
 [1.1.2]: https://github.com/NishikawaButterfly/sudoku-pwa/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/NishikawaButterfly/sudoku-pwa/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/NishikawaButterfly/sudoku-pwa/compare/v1.0.0...v1.1.0

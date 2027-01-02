@@ -186,7 +186,7 @@ Game state and the choice of language stay on your device. The app sends no game
 - The name and the description of the installed app, the title in search results and the preview of a shared link are in English.
 - Each tab keeps its language until it is loaded again.
 - Offline use only kicks in after the first successful online visit.
-- A new release shows only after every tab and window of the game has been closed.
+- A new release shows only after every tab and window of the game has been closed. A browser that still has release 1.1.2 is the exception: with a network it shows the new page on its next visit.
 
 ## Roadmap
 
