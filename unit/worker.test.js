@@ -1,21 +1,18 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
-import { createContext, runInContext } from 'node:vm';
+import { fileURLToPath } from 'node:url';
+
+import { readWorker, storedFiles } from '../tools/cache-name.js';
 
 const ROOT = new URL('../', import.meta.url);
+const FOLDER = fileURLToPath(ROOT);
 const read = (path) => readFileSync(new URL(path, ROOT), 'utf8');
 
 // The path from the root of the repository, or null for an address of another site.
 function pathOf(reference, from = '') {
   const url = new URL(reference, new URL(from, 'https://page.test/'));
   return url.origin === 'https://page.test' ? url.pathname.slice(1) || 'index.html' : null;
-}
-
-function storedFiles() {
-  const context = createContext({ self: { addEventListener() {} } });
-  runInContext(read('sw.js'), context);
-  return [...runInContext('APP_SHELL', context)].map((entry) => pathOf(entry));
 }
 
 const REFERENCES = {
@@ -41,7 +38,7 @@ function filesOfThePage() {
 }
 
 test('the worker stores every file that the page asks for', () => {
-  const stored = new Set(storedFiles());
+  const stored = new Set(storedFiles(FOLDER));
   const files = filesOfThePage();
 
   // One file of each kind, so that a search that finds nothing does not pass.
@@ -51,6 +48,12 @@ test('the worker stores every file that the page asks for', () => {
   assert.deepEqual(files.filter((file) => !stored.has(file)), []);
 });
 
+// Each address is looked up in the cache as it is, so the page needs both of its own.
+test('the worker stores the page under both of its addresses', () => {
+  const { list } = readWorker(FOLDER);
+  assert.deepEqual(list.filter((address) => pathOf(address) === 'index.html'), ['./', './index.html']);
+});
+
 test('every file that the worker stores exists', () => {
-  assert.deepEqual(storedFiles().filter((file) => !existsSync(new URL(file, ROOT))), []);
+  assert.deepEqual(storedFiles(FOLDER).filter((file) => !existsSync(new URL(file, ROOT))), []);
 });
