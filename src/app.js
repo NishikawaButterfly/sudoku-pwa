@@ -1,18 +1,21 @@
+import {
+  FALLBACK_LANGUAGE,
+  LANGUAGES,
+  chooseLanguage,
+  createTranslator,
+  languageFileOf,
+  piecesOf,
+  readStoredLanguage,
+  storeLanguage,
+} from './i18n.js';
 import { PUZZLES } from './puzzles.js';
-
-const LEVELS = {
-  easy: 'Easy',
-  medium: 'Medium',
-  hard: 'Hard',
-  expert: 'Expert',
-  pro: 'Pro',
-  master: 'Master',
-};
 
 const STORAGE_KEY = 'sudoku-instantaneo-state-v2';
 const STATE_VERSION = 3;
 const HISTORY_LIMIT = 100;
 const DOUBLE_TAP_MS = 500;
+// The one sentence that does not come from a language file: it says that there is none.
+const TEXT_UNAVAILABLE = 'The text of the page could not be loaded. Reload the page.';
 // The saved game names the tab that plays it.
 const TAB_ID = Math.random().toString(36).slice(2);
 
@@ -24,6 +27,10 @@ const numberPad = byId('numberPad');
 const modal = byId('modal');
 const modalContent = byId('modalContent');
 const appElement = byId('main');
+const languagePicker = byId('languagePicker');
+const languageSelect = byId('languageSelect');
+const languageNote = byId('languageNote');
+const toast = byId('toast');
 
 let game = null;
 let gameClaimed = false;
@@ -35,6 +42,69 @@ let timerId = null;
 let history = [];
 let lastFocusedElement = null;
 let modalDismissible = true;
+
+// The sentences of each language file that was read, and the ones in use. There is no translator
+// until the English file has arrived, and nothing of the page can be used before.
+const languageFiles = new Map();
+let english = null;
+let translator = null;
+let languageRequests = 0;
+let toastKey = null;
+
+// What the sentence of an element needs besides the name of its entry, which is in data-i18n for
+// the text and in data-i18n-attr for an attribute. So a change of language draws it again.
+const textDetails = new WeakMap();
+const labelDetails = new WeakMap();
+
+const t = (key, values, options) => translator.t(key, values, options);
+
+// A value can be a function, for one that has a translation of its own.
+function sentenceOf(key, { count, values = {}, fallback } = {}) {
+  const current = Object.fromEntries(
+    Object.entries(values).map(([name, value]) => [name, typeof value === 'function' ? value() : value]),
+  );
+  if (count !== undefined) return translator.plural(key, count, current);
+  return fallback !== undefined && !translator.has(key) ? fallback : t(key, current);
+}
+
+function drawText(element) {
+  const key = element.dataset.i18n;
+  const details = textDetails.get(element) ?? {};
+  if (!details.strong) {
+    element.textContent = sentenceOf(key, details);
+    return;
+  }
+  // A sentence with words in bold: each placeholder becomes an element.
+  element.replaceChildren(...piecesOf(t(key)).map(({ text, name }) => {
+    if (!name) return text;
+    const value = details.values[name]();
+    if (!details.strong.includes(name)) return value;
+    const strong = document.createElement('strong');
+    strong.textContent = value;
+    return strong;
+  }));
+}
+
+function drawLabel(element) {
+  const [attribute, key] = element.dataset.i18nAttr.split(':');
+  element.setAttribute(attribute, sentenceOf(key, labelDetails.get(element)));
+}
+
+function writeText(element, key, details = {}) {
+  element.dataset.i18n = key;
+  textDetails.set(element, details);
+  drawText(element);
+}
+
+function writeLabel(element, key, details = {}) {
+  element.dataset.i18nAttr = `aria-label:${key}`;
+  labelDetails.set(element, details);
+  drawLabel(element);
+}
+
+// A level is known by its identifier, in the script and in the saved game. Only its name is text.
+const levelKey = (level) => `level.${level}`;
+const levelName = (level) => sentenceOf(levelKey(level), { fallback: level });
 
 function readSavedGame() {
   try {
@@ -49,7 +119,7 @@ function writeSavedGame(value) {
     localStorage.setItem(STORAGE_KEY, value);
     return true;
   } catch {
-    showToast('The game could not be saved');
+    showToast('toast.not_saved');
     return false;
   }
 }
@@ -119,7 +189,7 @@ function isValidSolution(solution) {
 
 function normalizeSavedGame(saved) {
   if (!saved || typeof saved !== 'object') return null;
-  if (!Object.prototype.hasOwnProperty.call(LEVELS, saved.level)) return null;
+  if (!Object.prototype.hasOwnProperty.call(PUZZLES, saved.level)) return null;
   if (!Array.isArray(saved.puzzle) || saved.puzzle.length !== 81) return null;
   if (!Array.isArray(saved.values) || saved.values.length !== 81) return null;
   if (!saved.puzzle.every((value) => isIntegerBetween(value, 0, 9))) return null;
@@ -171,19 +241,18 @@ function chooseLevel(level) {
   }
 
   // The first button gets the focus, so it is the one that loses nothing.
-  openModal(`
-    <h2 id="modalTitle">Start a new game?</h2>
-    <p>You have an unfinished ${LEVELS[saved.level]} game at ${formatTime(saved.elapsed)}. Only one game can be saved.</p>
-    <div class="modal-actions">
-      <button class="primary" id="keepGameButton" type="button">Keep the ${LEVELS[saved.level]} game</button>
-      <button class="danger" id="replaceGameButton" type="button">Delete it and play ${LEVELS[level]}</button>
-    </div>
-  `);
-  byId('keepGameButton').addEventListener('click', closeModal);
-  byId('replaceGameButton').addEventListener('click', () => {
-    closeModal();
-    newGame(level);
-  });
+  const savedLevel = () => levelName(saved.level);
+  openModal([
+    dialogTitle('replace.title'),
+    paragraph('replace.text', { values: { level: savedLevel, time: formatTime(saved.elapsed) } }),
+    dialogActions(
+      dialogButton('keepGameButton', 'primary', 'replace.keep', closeModal, { values: { level: savedLevel } }),
+      dialogButton('replaceGameButton', 'danger', 'replace.delete', () => {
+        closeModal();
+        newGame(level);
+      }, { values: { level: () => levelName(level) } }),
+    ),
+  ]);
 }
 
 function newGame(level) {
@@ -224,8 +293,10 @@ function showGame() {
   menuScreen.setAttribute('aria-hidden', 'true');
   gameScreen.classList.add('active');
   gameScreen.removeAttribute('aria-hidden');
-  byId('levelBadge').textContent = LEVELS[game.level];
+  writeText(byId('levelBadge'), levelKey(game.level), { fallback: game.level });
   byId('pauseCover').hidden = true;
+  // Below the board, so that the selector takes no place from it.
+  gameScreen.append(languagePicker);
 }
 
 function showMenu() {
@@ -236,6 +307,7 @@ function showMenu() {
   gameScreen.setAttribute('aria-hidden', 'true');
   menuScreen.classList.add('active');
   menuScreen.removeAttribute('aria-hidden');
+  menuScreen.prepend(languagePicker);
   updateContinueButton();
   const target = byId('continueButton').hidden
     ? document.querySelector('[data-level="easy"]')
@@ -272,7 +344,7 @@ function leaveIfAnotherTabPlays() {
   if (!gameClaimed || savedBy() === TAB_ID) return false;
   closeModal({ force: true });
   showMenu();
-  showToastWhenVisible('The saved game changed in another tab');
+  showToastWhenVisible('toast.other_tab');
   return true;
 }
 
@@ -289,7 +361,7 @@ function loadGame() {
   if (!saved) {
     removeSavedGame();
     updateContinueButton();
-    showToast('The saved game was invalid and has been removed');
+    showToast('toast.invalid');
     return;
   }
 
@@ -327,23 +399,31 @@ function render() {
   renderBoard();
   renderNumberPad();
   byId('timer').textContent = formatTime(game.elapsed);
-  byId('mistakes').textContent = `Mistakes: ${game.mistakes}`;
+  writeText(byId('mistakes'), 'game.mistakes', { values: { count: game.mistakes } });
   byId('notesButton').classList.toggle('active', notesMode);
   byId('notesButton').setAttribute('aria-pressed', String(notesMode));
 }
 
-function cellDescription(index) {
-  const row = Math.floor(index / 9) + 1;
-  const column = index % 9 + 1;
-  const value = game.values[index];
-  if (value) {
-    const origin = game.puzzle[index] ? ', given clue' : '';
-    const status = !game.puzzle[index] && value !== game.solution[index] ? ', incorrect' : '';
-    return `Row ${row}, column ${column}, number ${value}${origin}${status}`;
+// One whole sentence for each kind of cell.
+function describeCell(cell, index) {
+  const number = game.values[index];
+  const values = { row: Math.floor(index / 9) + 1, column: index % 9 + 1, number };
+  if (game.puzzle[index]) {
+    writeLabel(cell, 'cell.given', { values });
+  } else if (number) {
+    writeLabel(cell, number === game.solution[index] ? 'cell.filled' : 'cell.incorrect', { values });
+  } else if (game.notes[index].length) {
+    const candidates = [...game.notes[index]];
+    writeLabel(cell, 'cell.candidates', { values: { ...values, candidates: () => listOf(candidates) } });
+  } else {
+    writeLabel(cell, 'cell.empty', { values });
   }
-  const candidates = game.notes[index];
-  const noteText = candidates.length ? `, candidates ${candidates.join(', ')}` : '';
-  return `Row ${row}, column ${column}, empty${noteText}`;
+}
+
+// The language says what stands between two numbers of a list.
+function listOf(numbers) {
+  return numbers.map(String)
+    .reduce((list, next) => t('cell.candidates.list', { list, next }, { isolate: false }));
 }
 
 function renderBoard() {
@@ -387,7 +467,7 @@ function renderBoard() {
         button.appendChild(notes);
       }
 
-      button.setAttribute('aria-label', cellDescription(index));
+      describeCell(button, index);
       button.addEventListener('click', () => selectCell(index));
       rowElement.appendChild(button);
     }
@@ -514,7 +594,7 @@ function erase() {
 
 function undo() {
   if (interactionBlocked() || !history.length) {
-    if (!interactionBlocked()) showToast('Nothing to undo');
+    if (!interactionBlocked()) showToast('toast.nothing_to_undo');
     return;
   }
   const previous = history.pop();
@@ -545,7 +625,7 @@ function hint() {
   selected = index;
   removePeerNote(index, game.values[index]);
   render();
-  showToast('Hint placed');
+  showToast('toast.hint');
   saveGame();
   checkWin();
 }
@@ -559,7 +639,7 @@ function renderNumberPad() {
     button.className = 'number';
     button.dataset.number = String(number);
     button.textContent = String(number);
-    button.setAttribute('aria-label', `Enter number ${number}`);
+    writeLabel(button, 'pad.number', { values: { number } });
     const complete = game.solution.every((value, index) => value !== number || game.values[index] === number);
     button.classList.toggle('completed', complete);
     button.disabled = complete;
@@ -583,28 +663,31 @@ function checkWin() {
 }
 
 function showWinModal() {
-  const result = `${LEVELS[game.level]} Sudoku completed in ${formatTime(game.elapsed)}. Mistakes: ${game.mistakes}. Hints: ${game.hints}.`;
-  openModal(`
-    <div aria-hidden="true" style="font-size:3rem">🏆</div>
-    <h2 id="modalTitle">Completed!</h2>
-    <p>${result}</p>
-    <div class="modal-actions">
-      <button class="primary" id="shareResultButton" type="button">Share result</button>
-      <button class="secondary" id="newGameButton" type="button">Play again</button>
-      <button class="secondary" id="menuButton" type="button">Menu</button>
-    </div>
-  `, { dismissible: false });
-  byId('shareResultButton').addEventListener('click', () => shareText(`🧩 ${result} Can you beat it?`));
-  byId('newGameButton').addEventListener('click', () => {
-    const { level } = game;
-    closeModal({ force: true });
-    showMenu();
-    chooseLevel(level);
-  });
-  byId('menuButton').addEventListener('click', () => {
-    closeModal({ force: true });
-    showMenu();
-  });
+  const { level, mistakes, hints } = game;
+  const values = { level: () => levelName(level), time: formatTime(game.elapsed), mistakes, hints };
+  const trophy = document.createElement('div');
+  trophy.className = 'trophy';
+  trophy.setAttribute('aria-hidden', 'true');
+  trophy.textContent = '🏆';
+  openModal([
+    trophy,
+    dialogTitle('result.title'),
+    paragraph('result.text', { values }),
+    dialogActions(
+      dialogButton('shareResultButton', 'primary', 'result.share', () => (
+        shareText(sentenceOf('share.result', { values }))
+      )),
+      dialogButton('newGameButton', 'secondary', 'result.again', () => {
+        closeModal({ force: true });
+        showMenu();
+        chooseLevel(level);
+      }),
+      dialogButton('menuButton', 'secondary', 'result.menu', () => {
+        closeModal({ force: true });
+        showMenu();
+      }),
+    ),
+  ], { dismissible: false });
 }
 
 function togglePause(forceResume = false) {
@@ -621,50 +704,82 @@ function togglePause(forceResume = false) {
 
 function confirmBackToMenu() {
   if (!game || completed) return;
-  openModal(`
-    <h2 id="modalTitle">Return to menu</h2>
-    <p>You can save this game and continue it later.</p>
-    <div class="modal-actions">
-      <button class="primary" id="saveExitButton" type="button">Save and exit</button>
-      <button class="danger" id="deleteExitButton" type="button">Delete game</button>
-      <button class="secondary" id="cancelExitButton" type="button">Cancel</button>
-    </div>
-  `);
-  byId('saveExitButton').addEventListener('click', () => {
-    closeModal();
-    if (saveGame()) showMenu();
-  });
-  byId('deleteExitButton').addEventListener('click', () => {
-    if (leaveIfAnotherTabPlays()) return;
-    removeSavedGame();
-    closeModal();
-    showMenu();
-  });
-  byId('cancelExitButton').addEventListener('click', closeModal);
+  openModal([
+    dialogTitle('exit.title'),
+    paragraph('exit.text'),
+    dialogActions(
+      dialogButton('saveExitButton', 'primary', 'exit.save', () => {
+        closeModal();
+        if (saveGame()) showMenu();
+      }),
+      dialogButton('deleteExitButton', 'danger', 'exit.delete', () => {
+        if (leaveIfAnotherTabPlays()) return;
+        removeSavedGame();
+        closeModal();
+        showMenu();
+      }),
+      dialogButton('cancelExitButton', 'secondary', 'exit.cancel', closeModal),
+    ),
+  ]);
 }
 
 function showHelp() {
-  openModal(`
-    <h2 id="modalTitle">How to play</h2>
-    <div class="help">
-      <p><strong>Goal:</strong> complete every row, column and 3 × 3 box with the numbers 1 to 9 without repeats.</p>
-      <ul>
-        <li>Select a cell and choose a number.</li>
-        <li>Use <strong>Notes</strong> to record candidates.</li>
-        <li><strong>Hint</strong> completes one cell correctly.</li>
-        <li>Your game is saved automatically.</li>
-        <li>On a keyboard, use the number keys, the arrow keys, Home, End, Delete and N while a cell has the focus.</li>
-      </ul>
-    </div>
-    <div class="modal-actions"><button class="primary" id="closeHelpButton" type="button">Got it</button></div>
-  `);
-  byId('closeHelpButton').addEventListener('click', closeModal);
+  const help = document.createElement('div');
+  help.className = 'help';
+  const list = document.createElement('ul');
+  list.append(
+    textElement('li', 'help.select'),
+    textElement('li', 'help.notes', { values: { notes: () => t('tools.notes') }, strong: ['notes'] }),
+    textElement('li', 'help.hint', { values: { hint: () => t('tools.hint') }, strong: ['hint'] }),
+    textElement('li', 'help.saved'),
+    textElement('li', 'help.keyboard'),
+  );
+  help.append(
+    paragraph('help.goal', { values: { label: () => t('help.goal.label') }, strong: ['label'] }),
+    list,
+  );
+  openModal([
+    dialogTitle('help.title'),
+    help,
+    dialogActions(dialogButton('closeHelpButton', 'primary', 'help.close', closeModal)),
+  ]);
 }
 
-function openModal(content, { dismissible = true } = {}) {
+// The parts of a dialog. Each text comes from the language file, by the name of its entry.
+function textElement(tag, key, details) {
+  const element = document.createElement(tag);
+  writeText(element, key, details);
+  return element;
+}
+
+const paragraph = (key, details) => textElement('p', key, details);
+
+function dialogTitle(key) {
+  const title = textElement('h2', key);
+  title.id = 'modalTitle';
+  return title;
+}
+
+function dialogButton(id, className, key, action, details) {
+  const button = textElement('button', key, details);
+  button.id = id;
+  button.className = className;
+  button.type = 'button';
+  button.addEventListener('click', action);
+  return button;
+}
+
+function dialogActions(...buttons) {
+  const actions = document.createElement('div');
+  actions.className = 'modal-actions';
+  actions.append(...buttons);
+  return actions;
+}
+
+function openModal(parts, { dismissible = true } = {}) {
   lastFocusedElement = document.activeElement;
   modalDismissible = dismissible;
-  modalContent.innerHTML = content;
+  modalContent.replaceChildren(...parts);
   // A dialog can open right under the finger that asked for it. The second tap
   // of a double tap must not find a button that deletes the game.
   const dangerous = modalContent.querySelectorAll('.danger');
@@ -697,37 +812,43 @@ function trapModalFocus(event) {
   }
 }
 
-function showToast(message) {
-  const toast = byId('toast');
-  toast.textContent = message;
+function showToast(key) {
+  toastKey = key;
+  // The worker can have something to say before the text has arrived. It is said then.
+  if (!translator) return;
+  toast.textContent = t(key);
   toast.classList.add('visible');
   clearTimeout(toast.timeoutId);
   toast.timeoutId = setTimeout(() => toast.classList.remove('visible'), 1800);
 }
 
-function showToastWhenVisible(message) {
+function showToastWhenVisible(key) {
   if (document.hidden) {
-    document.addEventListener('visibilitychange', () => showToast(message), { once: true });
+    document.addEventListener('visibilitychange', () => showToast(key), { once: true });
   } else {
-    showToast(message);
+    showToast(key);
   }
 }
 
-async function shareText(text, url = '') {
+// The text to copy is another one where the address does not travel beside the text.
+async function shareText(text, { url, copy = text } = {}) {
   try {
     if (navigator.share) {
-      await navigator.share({ title: 'Sudoku Instant', text, ...(url ? { url } : {}) });
+      await navigator.share({ title: t('document.title'), text, ...(url ? { url } : {}) });
       return;
     }
-    await navigator.clipboard.writeText(url ? `${text} ${url}` : text);
-    showToast('Copied to clipboard');
+    await navigator.clipboard.writeText(copy);
+    showToast('toast.copied');
   } catch (error) {
-    if (error?.name !== 'AbortError') showToast('The result could not be shared');
+    if (error?.name !== 'AbortError') showToast('toast.share_failed');
   }
 }
 
 function shareGame() {
-  shareText('🧩 Play Sudoku Instant:', window.location.href);
+  const url = window.location.href;
+  // A mark around the address would become a part of it where it is pasted.
+  const copy = t('share.game.address', { address: url }, { isolate: false });
+  shareText(t('share.game'), { url, copy });
 }
 
 function moveSelection(key) {
@@ -744,6 +865,113 @@ function moveSelection(key) {
   selectCell(next);
 }
 
+// Writes every text again in the language in use and keeps what the player has: no cell, button or
+// dialog is made anew, so the game, the selected cell and the focus stay as they are.
+function applyLanguage() {
+  document.documentElement.lang = translator.code;
+  document.documentElement.dir = translator.dir;
+  document.title = t('document.title');
+  document.querySelectorAll('[data-i18n]').forEach(drawText);
+  document.querySelectorAll('[data-i18n-attr]').forEach(drawLabel);
+  languageSelect.value = translator.code;
+  if (toastKey) toast.textContent = toast.classList.contains('visible') ? t(toastKey) : '';
+}
+
+// The sentences of a language, from its file on this site. A file that failed is asked for again.
+async function languageFile(code) {
+  if (!languageFiles.has(code)) {
+    const response = await fetch(languageFileOf(code));
+    const sentences = response.ok ? await response.json() : null;
+    if (!sentences || typeof sentences !== 'object' || Array.isArray(sentences)) throw new Error(code);
+    languageFiles.set(code, sentences);
+  }
+  return languageFiles.get(code);
+}
+
+// Puts the page in a language. When its file cannot be read, the page stays as it is and says so.
+async function useLanguage(code) {
+  languageRequests += 1;
+  const request = languageRequests;
+  // A note that says the same again is a change only when it was empty before.
+  languageNote.textContent = '';
+  let sentences = null;
+  try {
+    sentences = await languageFile(code);
+  } catch {
+    sentences = null;
+  }
+  // The player has chosen another language in the meantime.
+  if (request !== languageRequests) return false;
+  if (sentences) translator = createTranslator(code, sentences, english);
+  applyLanguage();
+  languageNote.textContent = sentences ? '' : t('language.unavailable');
+  return sentences !== null;
+}
+
+const browserStorage = () => window.localStorage;
+
+function fillMenu() {
+  document.querySelectorAll('[data-level]').forEach((button) => {
+    const { level } = button.dataset;
+    writeText(button.querySelector('span'), levelKey(level), { fallback: level });
+    // Every puzzle of a level has the same count of clues. A unit test checks it.
+    writeText(button.querySelector('small'), 'menu.clues', { count: PUZZLES[level][0].c });
+  });
+  writeText(byId('tip'), 'menu.tip', {
+    values: { label: () => t('menu.tip.label'), notes: () => t('tools.notes') },
+    strong: ['label'],
+  });
+}
+
+async function start() {
+  for (const { code, name } of LANGUAGES) {
+    const option = document.createElement('option');
+    option.value = code;
+    option.lang = code;
+    option.textContent = name;
+    languageSelect.append(option);
+  }
+  try {
+    english = await languageFile(FALLBACK_LANGUAGE);
+  } catch {
+    // Everything stays off. Nothing is kept, so a reload asks for the file again.
+    byId('textUnavailable').textContent = TEXT_UNAVAILABLE;
+    byId('textUnavailable').hidden = false;
+    return;
+  }
+
+  const chosen = chooseLanguage({
+    search: window.location.search,
+    stored: readStoredLanguage(browserStorage),
+    preferred: navigator.languages,
+  });
+  let sentences = english;
+  let unavailable = false;
+  if (chosen !== FALLBACK_LANGUAGE) {
+    try {
+      sentences = await languageFile(chosen);
+    } catch {
+      unavailable = true;
+    }
+  }
+  translator = createTranslator(unavailable ? FALLBACK_LANGUAGE : chosen, sentences, english);
+  fillMenu();
+  applyLanguage();
+  if (unavailable) languageNote.textContent = t('language.unavailable');
+
+  document.querySelector('.skip-link').hidden = false;
+  byId('helpButton').disabled = false;
+  languageSelect.disabled = false;
+  updateContinueButton();
+  menuScreen.classList.add('active');
+  if (toastKey) showToast(toastKey);
+}
+
+languageSelect.addEventListener('change', async () => {
+  const code = languageSelect.value;
+  if (await useLanguage(code)) storeLanguage(browserStorage, code);
+});
+
 document.querySelectorAll('[data-level]').forEach((button) => {
   button.addEventListener('click', () => chooseLevel(button.dataset.level));
 });
@@ -757,7 +985,7 @@ byId('notesButton').addEventListener('click', () => {
   if (interactionBlocked()) return;
   notesMode = !notesMode;
   render();
-  showToast(notesMode ? 'Notes enabled' : 'Normal entry enabled');
+  showToast(notesMode ? 'toast.notes_on' : 'toast.notes_off');
 });
 byId('hintButton').addEventListener('click', hint);
 byId('pauseButton').addEventListener('click', () => togglePause());
@@ -767,8 +995,9 @@ modal.addEventListener('click', (event) => {
 });
 
 // The press of a mouse or a finger would take the focus from the board, and the keys with it.
+// The selector of the language does not open without the press.
 document.addEventListener('mousedown', (event) => {
-  if (boardHasFocus()) event.preventDefault();
+  if (boardHasFocus() && !event.target.closest('#languageSelect')) event.preventDefault();
 });
 
 document.addEventListener('keydown', (event) => {
@@ -779,6 +1008,8 @@ document.addEventListener('keydown', (event) => {
   }
   if (!game || paused || completed) return;
   if (event.ctrlKey || event.altKey || event.metaKey) return;
+  // Escape closes the list of the selector there, not the game.
+  if (event.target === languageSelect) return;
   if (event.key === 'Escape') {
     event.preventDefault();
     confirmBackToMenu();
@@ -827,15 +1058,15 @@ if ('serviceWorker' in navigator) {
           const worker = registration.installing;
           worker?.addEventListener('statechange', () => {
             if (worker.state === 'installed' && navigator.serviceWorker.controller) {
-              showToast('An update is ready for your next visit');
+              showToast('toast.update');
             }
           });
         });
       })
-      .catch(() => showToast('Offline mode is unavailable'));
+      .catch(() => showToast('toast.offline'));
   });
 }
 
 menuScreen.removeAttribute('aria-hidden');
 gameScreen.setAttribute('aria-hidden', 'true');
-updateContinueButton();
+start();
