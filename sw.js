@@ -1,14 +1,27 @@
-// A cache holds the files of one release, and its name follows from them. After a change of this
-// list or of a file in it, run "npm run cache". A unit test refuses a stale name.
+// A cache holds the files of one release, and its name follows from them. Each address stands here
+// as the page asks for it, with its query. After a change of this list or of a file in it, run
+// "npm run cache". A unit test refuses a stale name.
 const CACHE_PREFIX = 'sudoku-instant-';
-const CACHE_NAME = `${CACHE_PREFIX}a8da7ce6ed69ec73`;
+const CACHE_NAME = `${CACHE_PREFIX}f16722b3dccfe637`;
 const APP_SHELL = [
   './',
   './index.html',
-  './src/styles.css',
-  './src/professional.css',
-  './src/app.js',
+  './src/styles.css?v=2',
+  './src/professional.css?v=2',
+  './src/app.js?v=2',
+  './src/i18n.js',
   './src/puzzles.js',
+  './src/locales/en.json',
+  './src/locales/es.json',
+  './src/locales/zh-Hans.json',
+  './src/locales/ar.json',
+  './src/locales/de.json',
+  './src/locales/hi.json',
+  './src/locales/th.json',
+  './src/locales/pl.json',
+  './src/locales/fr.json',
+  './src/locales/ru.json',
+  './src/locales/ja.json',
   './manifest.webmanifest',
   './assets/icons/icon-192.png',
   './assets/icons/icon-512.png',

@@ -4,7 +4,7 @@ import { extname, join } from 'node:path';
 import { createContext, runInContext } from 'node:vm';
 
 const WORKER = 'sw.js';
-const TEXTS = ['.css', '.html', '.js', '.webmanifest'];
+const TEXTS = ['.css', '.html', '.js', '.json', '.webmanifest'];
 const PICTURES = ['.png'];
 const DIGEST_LENGTH = 16;
 const NAME = /(?<=^const CACHE_NAME = `\$\{CACHE_PREFIX\})[^`]*(?=`;$)/gm;

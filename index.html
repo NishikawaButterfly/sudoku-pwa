@@ -17,78 +17,96 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="assets/icons/icon-192.png">
   <link rel="apple-touch-icon" href="assets/icons/icon-192.png">
-  <link rel="stylesheet" href="src/styles.css">
-  <link rel="stylesheet" href="src/professional.css">
+  <!-- Without the query, the worker of release 1.1.2 would answer with its own style sheets and script. -->
+  <link rel="stylesheet" href="src/styles.css?v=2">
+  <link rel="stylesheet" href="src/professional.css?v=2">
   <title>Sudoku Instant</title>
 </head>
 <body>
-  <a class="skip-link" href="#main">Skip to content</a>
+  <!-- The script writes every text from a language file. Until then nothing here can be used. -->
+  <a class="skip-link" href="#main" data-i18n="skip.link" hidden></a>
   <main id="main" class="app">
     <header class="app-header">
       <div class="brand">
         <div class="logo" aria-hidden="true">９</div>
         <div>
-          <h1>Sudoku Instant</h1>
-          <p>Tap, play and resume at any time</p>
+          <h1 data-i18n="header.name"></h1>
+          <p data-i18n="header.tagline"></p>
         </div>
       </div>
-      <button class="icon-button" id="helpButton" type="button" aria-label="Open help">?</button>
+      <button class="icon-button" id="helpButton" type="button" data-i18n-attr="aria-label:header.help" disabled><span class="directional">?</span></button>
     </header>
 
-    <section id="menuScreen" class="screen card active" aria-labelledby="menuTitle">
+    <p id="textUnavailable" class="card text-unavailable" role="status" lang="en" hidden></p>
+
+    <section id="menuScreen" class="screen card" aria-labelledby="menuTitle">
+      <!-- The script moves this one selector to the end of the game while a game is open. -->
+      <div id="languagePicker" class="language-picker">
+        <label for="languageSelect">
+          <svg class="language-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M3 12h18M12 3c2.7 2.9 2.7 15.1 0 18M12 3c-2.7 2.9-2.7 15.1 0 18" />
+          </svg>
+          <span data-i18n="language.label"></span>
+        </label>
+        <select id="languageSelect" autocomplete="off" disabled></select>
+        <p id="languageNote" class="language-note" role="status"></p>
+      </div>
+
       <div class="hero">
-        <span class="eyebrow">Progressive Web App</span>
-        <h2 id="menuTitle">Choose a level</h2>
-        <p>Quick games, touch-friendly controls and automatic progress saving on this device.</p>
+        <span class="eyebrow" data-i18n="menu.eyebrow"></span>
+        <h2 id="menuTitle" data-i18n="menu.title"></h2>
+        <p data-i18n="menu.text"></p>
       </div>
 
       <div class="primary-actions">
-        <button id="continueButton" class="wide-button continue-button" type="button" hidden>▶ Continue game</button>
-        <button id="shareGameButton" class="wide-button share-button" type="button">↗ Share game</button>
+        <button id="continueButton" class="wide-button continue-button" type="button" hidden><span class="directional">▶</span> <span data-i18n="menu.continue"></span></button>
+        <button id="shareGameButton" class="wide-button share-button" type="button"><span class="directional">↗</span> <span data-i18n="menu.share"></span></button>
       </div>
 
-      <div class="levels" aria-label="Difficulty levels">
-        <button class="level easy" data-level="easy" type="button">Easy<small>42 clues</small></button>
-        <button class="level medium" data-level="medium" type="button">Medium<small>36 clues</small></button>
-        <button class="level hard" data-level="hard" type="button">Hard<small>32 clues</small></button>
-        <button class="level expert" data-level="expert" type="button">Expert<small>29 clues</small></button>
-        <button class="level pro" data-level="pro" type="button">Pro<small>27 clues</small></button>
-        <button class="level master" data-level="master" type="button">Master<small>25 clues</small></button>
+      <div class="levels" data-i18n-attr="aria-label:menu.levels">
+        <button class="level easy" data-level="easy" type="button"><span></span><small></small></button>
+        <button class="level medium" data-level="medium" type="button"><span></span><small></small></button>
+        <button class="level hard" data-level="hard" type="button"><span></span><small></small></button>
+        <button class="level expert" data-level="expert" type="button"><span></span><small></small></button>
+        <button class="level pro" data-level="pro" type="button"><span></span><small></small></button>
+        <button class="level master" data-level="master" type="button"><span></span><small></small></button>
       </div>
 
-      <p class="tip"><strong>Tip:</strong> select a cell and then choose a number. Enable Notes to record candidates.</p>
+      <p id="tip" class="tip"></p>
     </section>
 
-    <section id="gameScreen" class="screen card" aria-label="Sudoku game">
+    <section id="gameScreen" class="screen card" data-i18n-attr="aria-label:game.label">
       <div class="game-bar">
-        <button class="icon-button back-button" id="backButton" type="button" aria-label="Return to menu">←</button>
-        <span id="levelBadge" class="badge">Easy</span>
+        <button class="icon-button back-button" id="backButton" type="button" data-i18n-attr="aria-label:game.back"><span class="directional">←</span></button>
+        <span id="levelBadge" class="badge"></span>
         <div class="stats">
-          <span id="timer" class="stat" role="timer" aria-live="off">00:00</span>
-          <span id="mistakes" class="stat" aria-live="polite">Mistakes: 0</span>
+          <!-- The time, the board and the number pad are written from left to right in every language. -->
+          <span id="timer" class="stat" role="timer" aria-live="off" dir="ltr">00:00</span>
+          <span id="mistakes" class="stat" aria-live="polite"></span>
         </div>
       </div>
 
       <div class="board-wrap">
-        <div id="board" class="board" role="grid" aria-label="Nine by nine Sudoku board"></div>
+        <div id="board" class="board" role="grid" dir="ltr" data-i18n-attr="aria-label:game.board"></div>
         <div id="pauseCover" class="pause-cover" hidden>
           <div>
-            <strong>Game paused</strong>
-            <button id="resumeButton" type="button">Continue</button>
+            <strong data-i18n="pause.title"></strong>
+            <button id="resumeButton" type="button" data-i18n="pause.resume"></button>
           </div>
         </div>
       </div>
 
-      <div class="toolbar" aria-label="Game tools">
-        <button class="tool" id="undoButton" type="button"><span aria-hidden="true">↶</span>Undo</button>
-        <button class="tool" id="eraseButton" type="button"><span aria-hidden="true">⌫</span>Erase</button>
-        <button class="tool" id="notesButton" type="button" aria-pressed="false"><span aria-hidden="true">✎</span>Notes</button>
-        <button class="tool" id="hintButton" type="button"><span aria-hidden="true">💡</span>Hint</button>
-        <button class="tool" id="pauseButton" type="button"><span aria-hidden="true">⏸</span>Pause</button>
+      <div class="toolbar" data-i18n-attr="aria-label:tools.label">
+        <button class="tool" id="undoButton" type="button"><span class="symbol directional" aria-hidden="true">↶</span><span data-i18n="tools.undo"></span></button>
+        <button class="tool" id="eraseButton" type="button"><span class="symbol directional" aria-hidden="true">⌫</span><span data-i18n="tools.erase"></span></button>
+        <button class="tool" id="notesButton" type="button" aria-pressed="false"><span class="symbol" aria-hidden="true">✎</span><span data-i18n="tools.notes"></span></button>
+        <button class="tool" id="hintButton" type="button"><span class="symbol" aria-hidden="true">💡</span><span data-i18n="tools.hint"></span></button>
+        <button class="tool" id="pauseButton" type="button"><span class="symbol" aria-hidden="true">⏸</span><span data-i18n="tools.pause"></span></button>
       </div>
 
-      <div id="numberPad" class="number-pad" aria-label="Number pad"></div>
-      <p class="footer-line">Your game is saved automatically in this browser.</p>
+      <div id="numberPad" class="number-pad" dir="ltr" data-i18n-attr="aria-label:pad.label"></div>
+      <p class="footer-line" data-i18n="game.saved"></p>
     </section>
   </main>
 
@@ -100,6 +118,6 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <noscript>This game requires JavaScript.</noscript>
-  <script type="module" src="src/app.js"></script>
+  <script type="module" src="src/app.js?v=2"></script>
 </body>
 </html>
